@@ -4,6 +4,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.google.gms.google-services")
 }
 
 // Optional local untracked keystore.properties (never commit credentials)
@@ -30,7 +31,7 @@ val releaseStorePassword = signingValue("ANDROID_KEYSTORE_PASSWORD", "storePassw
 val releaseKeyAlias = signingValue("ANDROID_KEY_ALIAS", "keyAlias")
 val releaseKeyPassword = signingValue("ANDROID_KEY_PASSWORD", "keyPassword")
 val googleWebClientId = signingValue("GOOGLE_WEB_CLIENT_ID", "googleWebClientId")
-    ?: "510630094974-ssckfkbaseoruh21mp0m7hgppd44v0fi.apps.googleusercontent.com"
+    ?: "510630094974-ovjfo3ee68b4peai40cvug8mhuh6dhuk.apps.googleusercontent.com"
 
 val hasReleaseSigning =
     !releaseStorePath.isNullOrBlank() &&
@@ -112,6 +113,9 @@ android {
 }
 
 dependencies {
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-analytics")
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")

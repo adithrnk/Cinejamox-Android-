@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "510630094974",
+    "firebase_url": "https://jamoxcine-default-rtdb.firebaseio.com",
+    "project_id": "jamoxcine",
+    "storage_bucket": "jamoxcine.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:510630094974:android:5ed086b603a7ba9912102f",
+        "android_client_info": {
+          "package_name": "com.sini.sini.jamox"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "510630094974-ovjfo3ee68b4peai40cvug8mhuh6dhuk.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCoWQd_ePOzFYyll8MRy2z__yLbP7eVVE8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "510630094974-ovjfo3ee68b4peai40cvug8mhuh6dhuk.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
