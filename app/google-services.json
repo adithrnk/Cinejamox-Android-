@@ -15,11 +15,11 @@
       },
       "oauth_client": [
         {
-          "client_id": "510630094974-fh1lds6mugr5gvrfsoo7n100m7abg55v.apps.googleusercontent.com",
+          "client_id": "510630094974-6k58tvnc42btbfs2jrq60kn0kelvl76e.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.sini.sini.jamox",
-            "certificate_hash": "51c1efbfaddb156778072d25d218be54ce0d30f7"
+            "certificate_hash": "682afa8e44a260a2f87bba6f2bbf72c300ee41a3"
           }
         },
         {
