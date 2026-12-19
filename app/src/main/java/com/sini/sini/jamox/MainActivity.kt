@@ -24,6 +24,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
 import android.webkit.SslErrorHandler
@@ -42,13 +43,24 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.credentials.Credential
+import androidx.credentials.CredentialManager
+import androidx.credentials.CredentialManagerCallback
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.GetCredentialResponse
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.sini.sini.jamox.databinding.ActivityMainBinding
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
@@ -143,6 +155,7 @@ class MainActivity : AppCompatActivity() {
         }
 
     private lateinit var connectivityManager: ConnectivityManager
+    private val credentialManager by lazy { CredentialManager.create(this) }
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             runOnUiThread {
@@ -213,6 +226,9 @@ class MainActivity : AppCompatActivity() {
         webView.isVerticalScrollBarEnabled = false
         webView.isHorizontalScrollBarEnabled = false
         configureLeftEdgeSwipeBack(webView)
+        if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) {
+            webView.addJavascriptInterface(NativeGoogleAuthBridge(), "CinejamoxAndroid")
+        }
 
         // Enable cookies & third-party cookies for YouTube / Google Drive embeds
         val cookieManager = CookieManager.getInstance()
@@ -514,6 +530,86 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    inner class NativeGoogleAuthBridge {
+        @JavascriptInterface
+        fun signInWithGoogle() {
+            runOnUiThread {
+                val pageUri = Uri.parse(binding.webView.url.orEmpty())
+                if (
+                    pageUri.scheme != "https" ||
+                    !pageUri.host.equals(BuildConfig.PRIMARY_HOST, ignoreCase = true)
+                ) {
+                    dispatchGoogleAuthError("Google Sign-In is only available on the CINEJAMOX site.")
+                    return@runOnUiThread
+                }
+                startNativeGoogleSignIn()
+            }
+        }
+    }
+
+    private fun startNativeGoogleSignIn() {
+        val googleOption = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+            .build()
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(googleOption)
+            .build()
+
+        credentialManager.getCredentialAsync(
+            this,
+            request,
+            null,
+            ContextCompat.getMainExecutor(this),
+            object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
+                override fun onResult(result: GetCredentialResponse) {
+                    val credential: Credential = result.credential
+                    if (
+                        credential !is CustomCredential ||
+                        credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                    ) {
+                        dispatchGoogleAuthError("Google returned an unsupported sign-in credential.")
+                        return
+                    }
+
+                    try {
+                        val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+                        dispatchGoogleAuthEvent("cinejamox:native-google-token", idToken)
+                    } catch (error: Exception) {
+                        dispatchGoogleAuthError(
+                            error.message ?: "Could not read the Google sign-in credential."
+                        )
+                    }
+                }
+
+                override fun onError(error: GetCredentialException) {
+                    dispatchGoogleAuthError(
+                        if (error is GetCredentialCancellationException) {
+                            "Google Sign-In was canceled."
+                        } else {
+                            "Google Sign-In failed. Check your Google account and try again."
+                        }
+                    )
+                }
+            }
+        )
+    }
+
+    private fun dispatchGoogleAuthError(message: String) {
+        dispatchGoogleAuthEvent("cinejamox:native-google-error", message)
+    }
+
+    private fun dispatchGoogleAuthEvent(eventName: String, detail: String) {
+        val currentUri = Uri.parse(binding.webView.url.orEmpty())
+        if (
+            currentUri.scheme != "https" ||
+            !currentUri.host.equals(BuildConfig.PRIMARY_HOST, ignoreCase = true)
+        ) {
+            return
+        }
+        val script = "window.dispatchEvent(new CustomEvent(" +
+            "${JSONObject.quote(eventName)}, { detail: ${JSONObject.quote(detail)} }));"
+        binding.webView.evaluateJavascript(script, null)
     }
 
     private fun configureLeftEdgeSwipeBack(webView: WebView) {

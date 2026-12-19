@@ -18,10 +18,19 @@ fun signingValue(envKey: String, propKey: String): String? =
     System.getenv(envKey)?.takeIf { it.isNotBlank() }
         ?: localSigningProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
 
+fun buildConfigString(value: String): String =
+    "\"" + value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r") + "\""
+
 val releaseStorePath = signingValue("ANDROID_KEYSTORE_PATH", "storeFile")
 val releaseStorePassword = signingValue("ANDROID_KEYSTORE_PASSWORD", "storePassword")
 val releaseKeyAlias = signingValue("ANDROID_KEY_ALIAS", "keyAlias")
 val releaseKeyPassword = signingValue("ANDROID_KEY_PASSWORD", "keyPassword")
+val googleWebClientId = signingValue("GOOGLE_WEB_CLIENT_ID", "googleWebClientId")
+    ?: "510630094974-ssckfkbaseoruh21mp0m7hgppd44v0fi.apps.googleusercontent.com"
 
 val hasReleaseSigning =
     !releaseStorePath.isNullOrBlank() &&
@@ -38,11 +47,12 @@ android {
         applicationId = "com.sini.sini.jamox"
         minSdk = 24
         targetSdk = 35
-        versionCode = 101
-        versionName = "1.0"
+        versionCode = 102
+        versionName = "1.1"
 
         buildConfigField("String", "APP_URL", "\"https://adithrnk.github.io/CINEJAMOX/\"")
         buildConfigField("String", "PRIMARY_HOST", "\"adithrnk.github.io\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(googleWebClientId))
 
         vectorDrawables {
             useSupportLibrary = true
@@ -63,6 +73,9 @@ android {
     buildTypes {
         debug {
             isDebuggable = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         release {
             isMinifyEnabled = true
@@ -99,6 +112,9 @@ android {
 }
 
 dependencies {
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
