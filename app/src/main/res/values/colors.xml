@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cinejamox_bg">#08080c</color>
+    <color name="cinejamox_surface">#111118</color>
+    <color name="cinejamox_accent">#e11d48</color>
+    <color name="cinejamox_text">#f4f4f7</color>
+    <color name="cinejamox_muted">#a1a1aa</color>
+</resources>
