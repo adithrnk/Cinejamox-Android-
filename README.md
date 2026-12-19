@@ -32,7 +32,7 @@ Without release-signing secrets, debug APKs use the runner-generated Android deb
 
 No signing credentials are stored in code. To produce a signed release APK in CI, add these four repository secrets under **Settings → Secrets and variables → Actions**:
 
-- `KEYSTORE_BASE64` — Base64-encoded contents of your release `.jks` keystore:
+- `KEYSTORE_BASE64` (or `SIGNING_KEY`) — Base64-encoded contents of your existing release `.jks` keystore:
   ```bash
   base64 -w 0 cinejamox-release.jks
   ```
