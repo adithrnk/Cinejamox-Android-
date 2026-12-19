@@ -26,9 +26,9 @@ jobs:
       id: release_signing
       env:
         KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 || secrets.SIGNING_KEY }}
-        KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS || secrets.RELEASE_KEY_ALIAS }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
       run: |
         if [ -z "$KEYSTORE_BASE64" ]; then
           echo "enabled=false" >> "$GITHUB_OUTPUT"
@@ -43,13 +43,20 @@ jobs:
       if: steps.release_signing.outputs.enabled == 'true'
       env:
         KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 || secrets.SIGNING_KEY }}
-        KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.KEY_ALIAS || secrets.ANDROID_KEY_ALIAS || secrets.RELEASE_KEY_ALIAS }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
       run: |
         KEYSTORE_PATH="$RUNNER_TEMP/cinejamox-release.jks"
         printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
         keytool -list -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+        keytool -exportcert -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" -file "$RUNNER_TEMP/cinejamox-signing-cert.der" >/dev/null
+        ACTUAL_SHA1="$(sha1sum "$RUNNER_TEMP/cinejamox-signing-cert.der" | cut -d ' ' -f 1)"
+        EXPECTED_SHA1="$(python3 -c 'import json; print(next(o["android_info"]["certificate_hash"].lower() for c in json.load(open("app/google-services.json"))["client"] for o in c.get("oauth_client", []) if o.get("client_type") == 1 and o["android_info"]["package_name"] == "com.sini.sini.jamox"))')"
+        if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
+          echo "::error::The configured keystore certificate does not match the Android OAuth SHA-1 in app/google-services.json."
+          exit 1
+        fi
         echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
         echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
         echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
@@ -80,4 +87,4 @@ jobs:
 
     - name: Remove release keystore
       if: always() && steps.release_signing.outputs.enabled == 'true'
-      run: rm -f "$RUNNER_TEMP/cinejamox-release.jks"
+      run: rm -f "$RUNNER_TEMP/cinejamox-release.jks" "$RUNNER_TEMP/cinejamox-signing-cert.der"
