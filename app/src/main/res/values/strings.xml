@@ -9,4 +9,7 @@
     <string name="no_external_app">No app available to open this link.</string>
     <string name="download_started">Download started</string>
     <string name="download_in_progress">Downloading from Cinejamox</string>
+    <string name="notification_channel_name">Cinejamox updates</string>
+    <string name="new_update_notification">New update is available</string>
+    <string name="maintenance_notification">App on maintenance</string>
 </resources>

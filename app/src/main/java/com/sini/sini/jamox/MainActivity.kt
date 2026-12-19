@@ -3,6 +3,8 @@ package com.sini.sini.jamox
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -16,6 +18,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Message
@@ -43,6 +46,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.credentials.Credential
 import androidx.credentials.CredentialManager
 import androidx.credentials.CredentialManagerCallback
@@ -146,13 +151,15 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-
             if (grantedResources.isNotEmpty()) {
                 request.grant(grantedResources.toTypedArray())
             } else {
                 request.deny()
             }
         }
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private lateinit var connectivityManager: ConnectivityManager
     private val credentialManager by lazy { CredentialManager.create(this) }
@@ -192,6 +199,8 @@ class MainActivity : AppCompatActivity() {
 
         connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         registerNetworkCallback()
+        createNotificationChannel()
+        requestNotificationPermissionIfNeeded()
 
         configureSwipeRefresh()
         configureWebView()
@@ -226,6 +235,7 @@ class MainActivity : AppCompatActivity() {
         webView.isVerticalScrollBarEnabled = false
         webView.isHorizontalScrollBarEnabled = false
         configureLeftEdgeSwipeBack(webView)
+        webView.addJavascriptInterface(NativeNotificationBridge(), "CinejamoxNotifications")
         if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()) {
             webView.addJavascriptInterface(NativeGoogleAuthBridge(), "CinejamoxAndroid")
         }
@@ -306,6 +316,7 @@ class MainActivity : AppCompatActivity() {
                 binding.swipeRefresh.isRefreshing = false
                 CookieManager.getInstance().flush()
                 updateSystemBarsFromWebsiteTheme()
+                installWebsiteNotificationHooks()
             }
 
             override fun onReceivedError(
@@ -391,12 +402,14 @@ class MainActivity : AppCompatActivity() {
                     .map { it.trim() }
                     .filter { it.isNotEmpty() }
 
-                val contentIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                val contentIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
-                    type = if (acceptTypes.size == 1) acceptTypes.first() else "*/*"
-                    if (acceptTypes.size > 1) {
-                        putExtra(Intent.EXTRA_MIME_TYPES, acceptTypes.toTypedArray())
+                    val mimeTypes = acceptTypes.mapNotNull(::normalizeAcceptType).distinct()
+                    type = if (mimeTypes.size == 1) mimeTypes.first() else "*/*"
+                    if (mimeTypes.size > 1) {
+                        putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes.toTypedArray())
                     }
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
                         putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                     }
@@ -510,6 +523,120 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun normalizeAcceptType(type: String): String? {
+        if (type == "*/*" || type.contains('/')) return type
+        val extension = type.substringAfterLast('.', "").lowercase()
+        return extension
+            .takeIf { it.isNotBlank() }
+            ?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                NOTIFICATION_CHANNEL_ID,
+                getString(R.string.notification_channel_name),
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !hasPermission(Manifest.permission.POST_NOTIFICATIONS)
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun showNativeNotification(message: String, notificationId: Int) {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !hasPermission(Manifest.permission.POST_NOTIFICATIONS)
+        ) {
+            return
+        }
+        val manager = NotificationManagerCompat.from(this)
+        if (!manager.areNotificationsEnabled()) return
+
+        val notification = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText(message)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(notificationId, notification)
+    }
+
+    private fun installWebsiteNotificationHooks() {
+        val url = Uri.parse(binding.webView.url.orEmpty())
+        if (
+            url.scheme != "https" ||
+            !url.host.equals(BuildConfig.PRIMARY_HOST, ignoreCase = true)
+        ) {
+            return
+        }
+
+        val script = """
+            (() => {
+              if (window.__cinejamoxNativeNotificationsInstalled) return;
+              window.__cinejamoxNativeNotificationsInstalled = true;
+              const bridge = window.CinejamoxNotifications;
+              if (!bridge) return;
+
+              try {
+                bridge.onWebsiteVersion(localStorage.getItem("cjx_build_ver") || "");
+              } catch (_) {}
+
+              const isVisible = (element) => !!element &&
+                !element.classList.contains("hidden") &&
+                getComputedStyle(element).display !== "none";
+              const isMaintenanceOn = () =>
+                document.documentElement.classList.contains("maint-boot-lock") ||
+                isVisible(document.getElementById("maintenanceOverlay")) ||
+                isVisible(document.getElementById("bossMaintenanceBanner"));
+              let maintenanceWasOn = isMaintenanceOn();
+              const observer = new MutationObserver(() => {
+                const maintenanceIsOn = isMaintenanceOn();
+                if (maintenanceIsOn && !maintenanceWasOn) {
+                  bridge.onMaintenanceEnabled();
+                }
+                maintenanceWasOn = maintenanceIsOn;
+              });
+              observer.observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ["class", "style"],
+                childList: true,
+                subtree: true
+              });
+
+              if ("serviceWorker" in navigator) {
+                navigator.serviceWorker.ready.then((registration) => {
+                  registration.addEventListener("updatefound", () => {
+                    const worker = registration.installing;
+                    if (!worker) return;
+                    const isUpdate = !!navigator.serviceWorker.controller;
+                    worker.addEventListener("statechange", () => {
+                      if (isUpdate && worker.state === "installed") {
+                        bridge.onWebsiteUpdated();
+                      }
+                    });
+                  });
+                  window.setInterval(() => {
+                    if (document.visibilityState === "visible") {
+                      registration.update().catch(() => {});
+                    }
+                  }, 60000);
+                }).catch(() => {});
+              }
+            })();
+        """.trimIndent()
+        binding.webView.evaluateJavascript(script, null)
+    }
+
     private fun configureErrorOverlay() {
         binding.retryButton.setOnClickListener {
             binding.errorOverlay.visibility = View.GONE
@@ -532,21 +659,65 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    inner class NativeNotificationBridge {
+        @JavascriptInterface
+        fun onWebsiteVersion(version: String) {
+            val normalizedVersion = version.take(80).trim()
+            if (normalizedVersion.isBlank()) return
+            runOnUiThread {
+                if (!isTrustedWebsite()) return@runOnUiThread
+                val preferences = getSharedPreferences(NOTIFICATION_PREFERENCES, Context.MODE_PRIVATE)
+                val previousVersion = preferences.getString(KEY_WEBSITE_VERSION, null)
+                preferences.edit().putString(KEY_WEBSITE_VERSION, normalizedVersion).apply()
+                if (previousVersion != null && previousVersion != normalizedVersion) {
+                    showNativeNotification(
+                        getString(R.string.new_update_notification),
+                        NOTIFICATION_ID_UPDATE
+                    )
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun onWebsiteUpdated() {
+            runOnUiThread {
+                if (!isTrustedWebsite()) return@runOnUiThread
+                showNativeNotification(
+                    getString(R.string.new_update_notification),
+                    NOTIFICATION_ID_UPDATE
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun onMaintenanceEnabled() {
+            runOnUiThread {
+                if (!isTrustedWebsite()) return@runOnUiThread
+                showNativeNotification(
+                    getString(R.string.maintenance_notification),
+                    NOTIFICATION_ID_MAINTENANCE
+                )
+            }
+        }
+    }
+
     inner class NativeGoogleAuthBridge {
         @JavascriptInterface
         fun signInWithGoogle() {
             runOnUiThread {
-                val pageUri = Uri.parse(binding.webView.url.orEmpty())
-                if (
-                    pageUri.scheme != "https" ||
-                    !pageUri.host.equals(BuildConfig.PRIMARY_HOST, ignoreCase = true)
-                ) {
+                if (!isTrustedWebsite()) {
                     dispatchGoogleAuthError("Google Sign-In is only available on the CINEJAMOX site.")
                     return@runOnUiThread
                 }
                 startNativeGoogleSignIn()
             }
         }
+    }
+
+    private fun isTrustedWebsite(): Boolean {
+        val pageUri = Uri.parse(binding.webView.url.orEmpty())
+        return pageUri.scheme == "https" &&
+            pageUri.host.equals(BuildConfig.PRIMARY_HOST, ignoreCase = true)
     }
 
     private fun startNativeGoogleSignIn() {
@@ -890,5 +1061,13 @@ class MainActivity : AppCompatActivity() {
             destroy()
         }
         super.onDestroy()
+    }
+
+    private companion object {
+        const val NOTIFICATION_CHANNEL_ID = "cinejamox_updates"
+        const val NOTIFICATION_PREFERENCES = "cinejamox_native_notifications"
+        const val KEY_WEBSITE_VERSION = "website_version"
+        const val NOTIFICATION_ID_UPDATE = 1
+        const val NOTIFICATION_ID_MAINTENANCE = 2
     }
 }

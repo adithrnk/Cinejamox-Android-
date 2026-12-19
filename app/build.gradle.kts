@@ -47,8 +47,8 @@ android {
         applicationId = "com.sini.sini.jamox"
         minSdk = 24
         targetSdk = 35
-        versionCode = 102
-        versionName = "1.1"
+        versionCode = 103
+        versionName = "1.2"
 
         buildConfigField("String", "APP_URL", "\"https://adithrnk.github.io/CINEJAMOX/\"")
         buildConfigField("String", "PRIMARY_HOST", "\"adithrnk.github.io\"")
