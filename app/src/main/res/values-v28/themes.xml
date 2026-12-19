@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Cinejamox" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/cinejamox_bg</item>
+        <item name="android:colorBackground">@color/cinejamox_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="colorPrimary">@color/cinejamox_accent</item>
+        <item name="colorSecondary">@color/cinejamox_accent</item>
+        <item name="colorSurface">@color/cinejamox_surface</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>
