@@ -54,7 +54,7 @@ jobs:
         ACTUAL_SHA1="$(sha1sum "$RUNNER_TEMP/cinejamox-signing-cert.der" | cut -d ' ' -f 1)"
         EXPECTED_SHA1="$(python3 -c 'import json; print(next(o["android_info"]["certificate_hash"].lower() for c in json.load(open("app/google-services.json"))["client"] for o in c.get("oauth_client", []) if o.get("client_type") == 1 and o["android_info"]["package_name"] == "com.sini.sini.jamox"))')"
         if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
-          echo "::error::The configured keystore certificate does not match the Android OAuth SHA-1 in app/google-services.json."
+          echo "::error::The selected keystore alias has SHA-1 $ACTUAL_SHA1, but app/google-services.json registers $EXPECTED_SHA1. Correct the alias/config pairing; no fingerprint was changed."
           exit 1
         fi
         echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
