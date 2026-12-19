@@ -43,11 +43,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.core.view.updatePadding
 import com.sini.sini.jamox.databinding.ActivityMainBinding
 
 class MainActivity : AppCompatActivity() {
@@ -69,6 +69,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingWebPermissionRequest: PermissionRequest? = null
 
     private val cinemaBackgroundColor = Color.parseColor("#08080c")
+    private var systemBarColor = cinemaBackgroundColor
 
     private val allowedInAppHosts = setOf(
         BuildConfig.PRIMARY_HOST,
@@ -179,7 +180,6 @@ class MainActivity : AppCompatActivity() {
         connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         registerNetworkCallback()
 
-        applyEdgeToEdgeInsets()
         configureSwipeRefresh()
         configureWebView()
         configureErrorOverlay()
@@ -190,33 +190,6 @@ class MainActivity : AppCompatActivity() {
             isPageReady = true
         } else {
             loadSite(fresh = true)
-        }
-    }
-
-    private fun applyEdgeToEdgeInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.contentContainer) { view, windowInsets ->
-            if (customVideoView != null) {
-                view.updatePadding(0, 0, 0, 0)
-            } else {
-                val safeBars = windowInsets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() or
-                        WindowInsetsCompat.Type.displayCutout()
-                )
-                val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
-                view.updatePadding(
-                    left = safeBars.left,
-                    top = safeBars.top,
-                    right = safeBars.right,
-                    bottom = maxOf(safeBars.bottom, ime.bottom)
-                )
-            }
-            windowInsets
-        }
-
-        // Reinforce light status/navigation bar icons for API 24+
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
         }
     }
 
@@ -239,6 +212,7 @@ class MainActivity : AppCompatActivity() {
         webView.overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         webView.isVerticalScrollBarEnabled = false
         webView.isHorizontalScrollBarEnabled = false
+        configureLeftEdgeSwipeBack(webView)
 
         // Enable cookies & third-party cookies for YouTube / Google Drive embeds
         val cookieManager = CookieManager.getInstance()
@@ -315,6 +289,7 @@ class MainActivity : AppCompatActivity() {
                 binding.progressBar.visibility = View.GONE
                 binding.swipeRefresh.isRefreshing = false
                 CookieManager.getInstance().flush()
+                updateSystemBarsFromWebsiteTheme()
             }
 
             override fun onReceivedError(
@@ -541,6 +516,90 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun configureLeftEdgeSwipeBack(webView: WebView) {
+        val density = resources.displayMetrics.density
+        val edgeWidth = 24f * density
+        val swipeDistance = 80f * density
+        var startX = 0f
+        var startY = 0f
+        var startedAtLeftEdge = false
+
+        webView.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    startX = event.x
+                    startY = event.y
+                    startedAtLeftEdge = startX <= edgeWidth
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    val deltaX = event.x - startX
+                    val deltaY = event.y - startY
+                    if (
+                        startedAtLeftEdge &&
+                        deltaX >= swipeDistance &&
+                        kotlin.math.abs(deltaY) < deltaX * 0.75f &&
+                        webView.canGoBack()
+                    ) {
+                        webView.goBack()
+                    }
+                    startedAtLeftEdge = false
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> startedAtLeftEdge = false
+            }
+            false
+        }
+    }
+
+    private fun updateSystemBarsFromWebsiteTheme() {
+        binding.webView.evaluateJavascript(
+            """
+                (() => {
+                    const meta = document.querySelector('meta[name="theme-color"]');
+                    if (!meta || !meta.content.trim()) return null;
+                    const probe = document.createElement('span');
+                    probe.style.color = meta.content.trim();
+                    if (!probe.style.color) return null;
+                    document.documentElement.appendChild(probe);
+                    const channels = getComputedStyle(probe).color.match(/[\d.]+/g);
+                    probe.remove();
+                    if (!channels || channels.length < 3) return null;
+                    return (parseInt(channels[0]) << 16) |
+                        (parseInt(channels[1]) << 8) |
+                        parseInt(channels[2]);
+                })()
+            """.trimIndent()
+        ) { result ->
+            val rgb = result?.toIntOrNull() ?: return@evaluateJavascript
+            val themeColor = Color.rgb(
+                (rgb shr 16) and 0xFF,
+                (rgb shr 8) and 0xFF,
+                rgb and 0xFF
+            )
+            applySystemBarColor(themeColor)
+        }
+    }
+
+    private fun applySystemBarColor(color: Int) {
+        systemBarColor = color
+        window.statusBarColor = color
+        window.navigationBarColor = color
+        window.decorView.setBackgroundColor(color)
+        binding.rootContainer.setBackgroundColor(color)
+        binding.contentContainer.setBackgroundColor(color)
+        binding.swipeRefresh.setBackgroundColor(color)
+        binding.webView.setBackgroundColor(color)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+
+        val useDarkIcons = ColorUtils.calculateLuminance(color) > 0.5
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = useDarkIcons
+            isAppearanceLightNavigationBars = useDarkIcons
+        }
+    }
+
     private fun loadSite(fresh: Boolean, reloadCurrent: Boolean = false) {
         updateCacheMode()
         val targetUrl = if (reloadCurrent && !binding.webView.url.isNullOrBlank()) {
@@ -600,8 +659,7 @@ class MainActivity : AppCompatActivity() {
             controller.hide(WindowInsetsCompat.Type.systemBars())
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars())
-            controller.isAppearanceLightStatusBars = false
-            controller.isAppearanceLightNavigationBars = false
+            applySystemBarColor(systemBarColor)
         }
     }
 

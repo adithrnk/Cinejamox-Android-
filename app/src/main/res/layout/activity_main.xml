@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@color/cinejamox_bg">
 
-    <!-- Inset-padded container so #08080c extends seamlessly beneath system bars -->
+    <!-- Full-screen content draws behind transparent system bars without inset padding -->
     <FrameLayout
         android:id="@+id/contentContainer"
         android:layout_width="match_parent"

@@ -32,3 +32,45 @@ jobs:
       with:
         name: debug-apk
         path: app/build/outputs/apk/debug/app-debug.apk
+
+    - name: Check release signing configuration
+      id: release_signing
+      env:
+        KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      run: |
+        if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Decode release keystore
+      if: steps.release_signing.outputs.enabled == 'true'
+      env:
+        KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      run: |
+        KEYSTORE_PATH="$RUNNER_TEMP/cinejamox-release.jks"
+        printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+        echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+    - name: Build signed release APK
+      if: steps.release_signing.outputs.enabled == 'true'
+      env:
+        ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      run: ./gradlew assembleRelease
+
+    - name: Upload signed release APK
+      if: steps.release_signing.outputs.enabled == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: Cinejamox-release-apk
+        path: app/build/outputs/apk/release/app-release.apk
+
+    - name: Remove release keystore
+      if: always() && steps.release_signing.outputs.enabled == 'true'
+      run: rm -f "$RUNNER_TEMP/cinejamox-release.jks"
