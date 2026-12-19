@@ -42,7 +42,7 @@ android {
         versionName = "1.0"
 
         buildConfigField("String", "APP_URL", "\"https://adithrnk.github.io/CINEJAMOX/\"")
-        buildConfigField("String", "PRIMARY_HOST", "adithrnk.github.io")
+        buildConfigField("String", "PRIMARY_HOST", "\"adithrnk.github.io\"")
 
         vectorDrawables {
             useSupportLibrary = true
