@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base application theme: no ActionBar, pure #08080c window, light system bar icons -->
+    <style name="Theme.Cinejamox" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/cinejamox_bg</item>
+        <item name="android:colorBackground">@color/cinejamox_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="colorPrimary">@color/cinejamox_accent</item>
+        <item name="colorSecondary">@color/cinejamox_accent</item>
+        <item name="colorSurface">@color/cinejamox_surface</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+
+    <!-- Solid #08080c cold-start splash theme eliminating white flash -->
+    <style name="Theme.Cinejamox.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/cinejamox_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.Cinejamox</item>
+    </style>
+</resources>
