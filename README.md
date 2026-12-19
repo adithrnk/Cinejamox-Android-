@@ -1,6 +1,6 @@
 # Cinejamox Android Wrapper
 
-Full-screen edge-to-edge Android WebView wrapper for **https://adithrnk.github.io**.
+Full-screen edge-to-edge  Android WebView wrapper for **https://adithrnk.github.io**.
 
 ## Project Settings
 
