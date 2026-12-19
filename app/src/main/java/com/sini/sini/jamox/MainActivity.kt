@@ -56,6 +56,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -63,6 +64,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.sini.sini.jamox.databinding.ActivityMainBinding
 import org.json.JSONObject
@@ -163,6 +165,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var connectivityManager: ConnectivityManager
     private val credentialManager by lazy { CredentialManager.create(this) }
+    private var googleSignInInProgress = false
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             runOnUiThread {
@@ -721,49 +724,87 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startNativeGoogleSignIn() {
-        val googleOption = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID)
-            .build()
+        if (googleSignInInProgress) return
+        if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
+            dispatchGoogleAuthError("Google Sign-In is not configured for this app.")
+            return
+        }
+        googleSignInInProgress = true
+        requestGoogleCredential(useSignInButtonOption = true)
+    }
+
+    private fun requestGoogleCredential(useSignInButtonOption: Boolean) {
+        val googleOption = if (useSignInButtonOption) {
+            GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID).build()
+        } else {
+            GetGoogleIdOption.Builder()
+                .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                .setFilterByAuthorizedAccounts(false)
+                .setAutoSelectEnabled(false)
+                .build()
+        }
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(googleOption)
             .build()
 
-        credentialManager.getCredentialAsync(
-            this,
-            request,
-            null,
-            ContextCompat.getMainExecutor(this),
-            object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
-                override fun onResult(result: GetCredentialResponse) {
-                    val credential: Credential = result.credential
-                    if (
-                        credential !is CustomCredential ||
-                        credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                    ) {
-                        dispatchGoogleAuthError("Google returned an unsupported sign-in credential.")
-                        return
+        try {
+            credentialManager.getCredentialAsync(
+                this,
+                request,
+                null,
+                ContextCompat.getMainExecutor(this),
+                object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
+                    override fun onResult(result: GetCredentialResponse) {
+                        googleSignInInProgress = false
+                        val credential: Credential = result.credential
+                        if (
+                            credential !is CustomCredential ||
+                            credential.type !=
+                            GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                        ) {
+                            dispatchGoogleAuthError(
+                                "Google returned an unsupported sign-in credential."
+                            )
+                            return
+                        }
+
+                        try {
+                            val idToken =
+                                GoogleIdTokenCredential.createFrom(credential.data).idToken
+                            dispatchGoogleAuthEvent("cinejamox:native-google-token", idToken)
+                        } catch (error: Exception) {
+                            dispatchGoogleAuthError(
+                                error.message ?: "Could not read the Google sign-in credential."
+                            )
+                        }
                     }
 
-                    try {
-                        val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                        dispatchGoogleAuthEvent("cinejamox:native-google-token", idToken)
-                    } catch (error: Exception) {
+                    override fun onError(error: GetCredentialException) {
+                        if (useSignInButtonOption && error is NoCredentialException) {
+                            requestGoogleCredential(useSignInButtonOption = false)
+                            return
+                        }
+
+                        googleSignInInProgress = false
                         dispatchGoogleAuthError(
-                            error.message ?: "Could not read the Google sign-in credential."
+                            when (error) {
+                                is GetCredentialCancellationException ->
+                                    "Google account selection was closed. Tap Continue with Google to retry."
+                                is NoCredentialException ->
+                                    "No Google account is available on this device. Add a Google account and try again."
+                                else ->
+                                    "Google Sign-In could not start. Verify the app's OAuth client and signing certificate are registered in Firebase."
+                            }
                         )
                     }
                 }
-
-                override fun onError(error: GetCredentialException) {
-                    dispatchGoogleAuthError(
-                        if (error is GetCredentialCancellationException) {
-                            "Google Sign-In was canceled."
-                        } else {
-                            "Google Sign-In failed. Check your Google account and try again."
-                        }
-                    )
-                }
-            }
-        )
+            )
+        } catch (_: Exception) {
+            googleSignInInProgress = false
+            dispatchGoogleAuthError(
+                "Google Sign-In could not start. Verify the app's OAuth client and signing certificate are registered in Firebase."
+            )
+        }
     }
 
     private fun dispatchGoogleAuthError(message: String) {
