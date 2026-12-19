@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cinejamox</string>
+    <string name="offline_title">Unable to reach Cinejamox</string>
+    <string name="offline_message">Check your internet connection and try again to load the latest stream catalog.</string>
+    <string name="retry">Retry</string>
+    <string name="file_chooser_title">Select file to upload</string>
+    <string name="no_file_app">No app available to select files.</string>
+    <string name="no_external_app">No app available to open this link.</string>
+    <string name="download_started">Download started</string>
+    <string name="download_in_progress">Downloading from Cinejamox</string>
+</resources>
