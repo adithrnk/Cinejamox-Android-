@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer octagonal cinema frame -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#f4f4f7"
+        android:strokeWidth="3.5"
+        android:strokeLineJoin="miter"
+        android:pathData="M43,27 L65,27 L81,43 L81,65 L65,81 L43,81 L27,65 L27,43 Z" />
+    <!-- Crimson aperture segments -->
+    <path
+        android:fillColor="#e11d48"
+        android:pathData="M32,44 L44,32 L44,44 Z" />
+    <path
+        android:fillColor="#e11d48"
+        android:pathData="M64,32 L76,44 L64,44 Z" />
+    <path
+        android:fillColor="#e11d48"
+        android:pathData="M76,64 L64,76 L64,64 Z" />
+    <path
+        android:fillColor="#e11d48"
+        android:pathData="M32,64 L44,64 L44,76 Z" />
+    <!-- Centered play triangle -->
+    <path
+        android:fillColor="#f4f4f7"
+        android:pathData="M46,42 L66,54 L46,66 Z" />
+</vector>
